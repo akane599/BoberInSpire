@@ -1,6 +1,14 @@
 @echo off
 cd /d "%~dp0"
-echo BoberInSpire Overlay - checking dependencies...
+
+REM If the bundled standalone exe is present (PyInstaller build), launch it directly.
+if exist "%~dp0bober-advisor-sidecar.exe" (
+    start "" "%~dp0bober-advisor-sidecar.exe"
+    exit /b 0
+)
+
+REM Otherwise fall back to running from Python sources (dev / source install).
+echo BoberInSpire Advisor - checking Python dependencies...
 
 set "PYRUN="
 py -3.11 -c "pass" 2>nul && set "PYRUN=py -3.11"
@@ -9,7 +17,6 @@ if not defined PYRUN py -3.12 -c "pass" 2>nul && set "PYRUN=py -3.12"
 if not defined PYRUN python -c "pass" 2>nul && set "PYRUN=python"
 if not defined PYRUN (
     echo No Python found. Install 3.11+ from https://www.python.org/downloads/ ^(check "Add python.exe to PATH"^).
-    echo Then verify: py --list   or   python --version
     pause
     exit /b 1
 )

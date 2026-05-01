@@ -1,5 +1,16 @@
-"""
-WebSocket host for the Tauri/React overlay: pushes view-model JSON and accepts settings updates.
+"""WebSocket host for the standalone Tauri/React overlay.
+
+Inbound message types (JSON):
+  - set_settings: alpha or show_card_reward toggle.
+  - state.set:    {character, deck:[...], relics:[...]} replace full state.
+  - state.add:    {kind:"card"|"relic", name:"..."}.
+  - state.remove: {kind:"card"|"relic", name:"...", index:?int}.
+  - state.clear_deck / state.clear_relics.
+  - reward.score: {options:[c1, c2, c3]} -> compute & broadcast advisor block.
+  - reward.clear: drop the current advisor block.
+  - close_overlay: trigger shutdown callback.
+
+Each broadcast pushes a single OverlayPayload (see overlay_view_model.build_overlay_payload).
 """
 from __future__ import annotations
 
@@ -14,12 +25,11 @@ from typing import Any, Callable
 
 from websockets.asyncio.server import ServerConnection, serve
 
-from .data_parser import load_reward_state
-from .models import GameState
+from .card_db import card_names_for_character, relic_names_for_character
 from .overlay_settings import OverlaySettings, load_settings, save_settings
-from .overlay_view_model import build_overlay_view_model
+from .overlay_view_model import build_overlay_payload
 from .reward_advisor import RewardRecommendation
-
+from .standalone_state import StandaloneState, VALID_CHARACTERS
 
 DEFAULT_WS_HOST = "127.0.0.1"
 DEFAULT_WS_PORT = 18765
@@ -28,10 +38,7 @@ DEBOUNCE_S = 0.05
 
 
 class OverlayHost:
-    """
-    Runs an asyncio WebSocket server on a background thread.
-    Call notify_update() from the main thread when game state or reward data changes.
-    """
+    """Asyncio WebSocket server on a background thread; pushes overlay payloads on state changes."""
 
     def __init__(
         self,
@@ -44,10 +51,8 @@ class OverlayHost:
         self.port = port
         self.debug = debug
         self._settings = load_settings()
-        self._last_state: GameState | None = None
-        self._last_reward_data: dict | None = None
-        self._reward_file_path = ""
-        self._reward_file_sig: tuple[int, int] | None = None
+        self._state = StandaloneState.load()
+        self._last_options: list[str] = []
         self._reward_cache_sig: str | None = None
         self._reward_cache_rec: RewardRecommendation | None = None
 
@@ -56,7 +61,6 @@ class OverlayHost:
         self._clients: set[ServerConnection] = set()
         self._debounce_handle: asyncio.TimerHandle | None = None
         self._last_payload_sig: str | None = None
-        self._poll_task: asyncio.Task[None] | None = None
 
         self._perf_render_count = 0
         self._perf_render_ms_total = 0.0
@@ -66,78 +70,8 @@ class OverlayHost:
 
         self._on_shutdown: Callable[[], None] | None = None
 
-    def set_reward_file_path(self, path: str) -> None:
-        self._reward_file_path = path
-
     def set_on_shutdown(self, cb: Callable[[], None] | None) -> None:
         self._on_shutdown = cb
-
-    def update_state(self, state: GameState) -> None:
-        self._last_state = state
-        if state.enemies:
-            rd = self._last_reward_data or {}
-            if rd.get("type") != "merchant_cards":
-                self._last_reward_data = None
-        else:
-            self._refresh_reward_if_needed()
-        self.notify_update()
-
-    def update_reward_state(self, reward_data: dict) -> None:
-        if reward_data and reward_data.get("options"):
-            self._last_reward_data = reward_data
-        else:
-            self._last_reward_data = None
-        self.notify_update()
-
-    def _refresh_reward_if_needed(self) -> None:
-        if not self._reward_file_path or not self._settings.show_card_reward:
-            return
-        try:
-            p = Path(self._reward_file_path)
-            if p.exists():
-                stat = p.stat()
-                sig = (stat.st_mtime_ns, stat.st_size)
-                if sig != self._reward_file_sig:
-                    self._reward_file_sig = sig
-                    data = load_reward_state(self._reward_file_path)
-                    if data and data.get("options"):
-                        self._last_reward_data = data
-        except OSError:
-            pass
-
-    def start_continuous_reward_polling(self) -> None:
-        """Reward file is polled from the asyncio loop (started with the WS server)."""
-        pass
-
-    async def _poll_reward_loop(self) -> None:
-        while self._loop and self._loop.is_running():
-            await asyncio.sleep(2.0)
-            if not self._reward_file_path:
-                continue
-            if not self._settings.show_card_reward:
-                continue
-            changed = False
-            try:
-                p = Path(self._reward_file_path)
-                if p.exists():
-                    stat = p.stat()
-                    sig = (stat.st_mtime_ns, stat.st_size)
-                    if sig != self._reward_file_sig:
-                        self._reward_file_sig = sig
-                        data = load_reward_state(p)
-                        if data and data.get("options"):
-                            self._last_reward_data = data
-                        else:
-                            self._last_reward_data = None
-                        changed = True
-                else:
-                    if self._last_reward_data is not None:
-                        self._last_reward_data = None
-                        changed = True
-                if changed:
-                    self.notify_update()
-            except OSError:
-                pass
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -190,13 +124,12 @@ class OverlayHost:
             except OSError as exc:
                 print(
                     f"[BoberInSpire] WebSocket bind failed on {self.host}:{self.port}: {exc}\n"
-                    "  Usually another BoberInSpire / overlay is still running, or the port is taken.\n"
-                    "  Close the other process, or set BOBER_OVERLAY_WS_PORT to a free port (e.g. 18766).",
+                    "  Another overlay may be running, or the port is taken.\n"
+                    "  Set BOBER_OVERLAY_WS_PORT to a free port (e.g. 18766) and retry.",
                     file=sys.stderr,
                 )
                 await asyncio.Future()
 
-            self._poll_task = asyncio.create_task(self._poll_reward_loop())
             await server.serve_forever()
 
         try:
@@ -210,23 +143,91 @@ class OverlayHost:
         except (json.JSONDecodeError, TypeError):
             return
         mtype = msg.get("type")
+
         if mtype == "set_settings":
             s = self._settings
-            for key in (
-                "show_combat_summary",
-                "show_enemies",
-                "show_strategy",
-                "show_relics",
-                "show_merchant_relics",
-                "show_card_reward",
-            ):
-                if key in msg:
-                    setattr(s, key, bool(msg[key]))
+            if "show_card_reward" in msg:
+                s.show_card_reward = bool(msg["show_card_reward"])
             if "alpha" in msg:
-                s.alpha = max(0.35, min(1.0, float(msg["alpha"])))
+                try:
+                    s.alpha = max(0.35, min(1.0, float(msg["alpha"])))
+                except (TypeError, ValueError):
+                    pass
             save_settings(s)
             self._last_payload_sig = None
             self.notify_update()
+
+        elif mtype == "state.set":
+            character = str(msg.get("character", "")).strip()
+            if character and character not in VALID_CHARACTERS:
+                character = ""
+            self._state.set_full(
+                character=character,
+                deck=list(msg.get("deck") or []),
+                relics=list(msg.get("relics") or []),
+            )
+            self._state.save()
+            self._reward_cache_sig = None
+            self._reward_cache_rec = None
+            self._last_options = []
+            self.notify_update()
+
+        elif mtype == "state.add":
+            kind = msg.get("kind")
+            name = str(msg.get("name", "")).strip()
+            if not name:
+                return
+            if kind == "card":
+                self._state.add_card(name)
+            elif kind == "relic":
+                self._state.add_relic(name)
+            else:
+                return
+            self._state.save()
+            self._reward_cache_sig = None
+            self.notify_update()
+
+        elif mtype == "state.remove":
+            kind = msg.get("kind")
+            name = msg.get("name")
+            idx = msg.get("index")
+            try:
+                idx_int = int(idx) if idx is not None else None
+            except (TypeError, ValueError):
+                idx_int = None
+            if kind == "card":
+                self._state.remove_card(name=str(name) if name else None, index=idx_int)
+            elif kind == "relic":
+                self._state.remove_relic(name=str(name) if name else None, index=idx_int)
+            else:
+                return
+            self._state.save()
+            self._reward_cache_sig = None
+            self.notify_update()
+
+        elif mtype == "state.clear_deck":
+            self._state.clear_deck()
+            self._state.save()
+            self._reward_cache_sig = None
+            self.notify_update()
+
+        elif mtype == "state.clear_relics":
+            self._state.clear_relics()
+            self._state.save()
+            self._reward_cache_sig = None
+            self.notify_update()
+
+        elif mtype == "reward.score":
+            opts_raw = msg.get("options") or []
+            opts = [str(o).strip() for o in opts_raw if str(o).strip()]
+            self._last_options = opts
+            self.notify_update()
+
+        elif mtype == "reward.clear":
+            self._last_options = []
+            self._reward_cache_sig = None
+            self.notify_update()
+
         elif mtype == "close_overlay":
             if self._on_shutdown:
                 self._on_shutdown()
@@ -235,18 +236,18 @@ class OverlayHost:
         if not self._clients:
             return
         t0 = time.perf_counter()
-        payload, new_sig, new_rec, rdc, rdm = build_overlay_view_model(
+
+        card_index = card_names_for_character(self._state.character) if self._state.character else None
+        relic_index = relic_names_for_character(self._state.character) if self._state.character else None
+
+        payload, new_sig, new_rec, rdc, rdm = build_overlay_payload(
             self._settings,
-            self._last_state,
-            self._last_reward_data,
-            debug=self.debug,
-            reward_file_path=self._reward_file_path,
+            self._state,
+            self._last_options,
+            card_index=card_index,
+            relic_index=relic_index,
             reward_cache_sig=self._reward_cache_sig,
             reward_cache_rec=self._reward_cache_rec,
-            perf_render_count=self._perf_render_count,
-            perf_render_ms_total=self._perf_render_ms_total,
-            perf_reward_rec_count=self._perf_reward_rec_count,
-            perf_reward_rec_ms_total=self._perf_reward_rec_ms_total,
         )
         self._reward_cache_sig = new_sig
         self._reward_cache_rec = new_rec
@@ -275,6 +276,8 @@ class OverlayHost:
             self._clients.discard(ws)
 
     def _maybe_log_perf(self) -> None:
+        if not self.debug:
+            return
         now = time.time()
         if now - self._perf_last_log_ts < PERF_LOG_INTERVAL_S:
             return

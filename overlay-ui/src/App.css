@@ -463,3 +463,206 @@ body {
   background: #333;
   color: #ccc;
 }
+
+/* ── Standalone advisor: editors & reward input ───────────────────── */
+
+.btn-tiny {
+  border: none;
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-size: 10px;
+  cursor: pointer;
+  margin-left: 8px;
+}
+
+.btn-tiny.ghost {
+  background: #2a2a3a;
+  color: #aaa;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+}
+
+.character-selector .char-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.char-btn {
+  flex: 1 1 30%;
+  background: #1a1a2a;
+  color: #aaa;
+  border: 1px solid #2a2a3a;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.char-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.char-btn:hover:not(.active) {
+  background: #22223a;
+}
+
+.autocomplete {
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.autocomplete input {
+  width: 100%;
+  background: #1a1a2a;
+  border: 1px solid #2a2a3a;
+  color: var(--fg);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 12px;
+  outline: none;
+}
+
+.autocomplete input:focus {
+  border-color: var(--accent);
+}
+
+.autocomplete-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  background: #15151f;
+  border: 1px solid #2a2a3a;
+  border-radius: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 2px 0;
+  max-height: 180px;
+  overflow-y: auto;
+  z-index: 30;
+}
+
+.autocomplete-menu li {
+  padding: 4px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  color: #ccc;
+}
+
+.autocomplete-menu li.active,
+.autocomplete-menu li:hover {
+  background: #2a2a4a;
+  color: #fff;
+}
+
+.deck-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.deck-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #20203a;
+  color: #ddd;
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.deck-pill-x {
+  background: transparent;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.deck-pill-x:hover {
+  color: var(--danger);
+}
+
+.reward-input .reward-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.reward-slot-label {
+  color: var(--muted);
+  font-size: 11px;
+  flex-shrink: 0;
+  width: 14px;
+}
+
+.reward-slot-name {
+  font-size: 10px;
+  color: #aaa;
+  font-style: italic;
+  flex-shrink: 0;
+  min-width: 60px;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reward-upgrade {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--energy);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.reward-upgrade input[type="checkbox"] {
+  margin: 0;
+}
+
+.reward-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  justify-content: flex-end;
+}
+
+.reward-input .autocomplete {
+  flex: 1 1 auto;
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.reward-input .autocomplete input {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+
+.status-bar {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 4px 8px;
+  border-top: 1px solid #1f1f2f;
+  background: var(--bg-title);
+  flex-shrink: 0;
+}

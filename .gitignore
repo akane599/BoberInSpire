@@ -1,22 +1,3 @@
-# ── Tools (external binaries, not part of project) ──
-Godot_v4.5.1-stable_mono_win64/
-GUMM/
-
-# ── Obsolete GDScript mod (replaced by C# mod) ──
-godot_mod/
-
-# ── C# build artifacts ──
-STS2Mods/sts2_example_mod/bin/
-STS2Mods/sts2_example_mod/obj/
-STS2Mods/sts2_example_mod/pack/.godot/
-STS2Mods/sts2_example_mod/pack/project.godot
-STS2Mods/sts2_example_mod/pack/mod_manifest.json
-STS2Mods/sts2_example_mod/pack/export_presets.cfg
-STS2Mods/sts2_example_mod/local.props
-*.dll
-*.pck
-*.user
-
 # ── Local DLL / decompile dumps (not tracked) ──
 data/dll dump/
 
@@ -26,6 +7,7 @@ __pycache__/
 *.pyo
 .pytest_cache/
 *.egg-info/
+*.spec
 dist/
 build/
 venv/
