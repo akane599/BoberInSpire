@@ -157,3 +157,32 @@ Covers:
 - **Resize** — drag the bottom-right grip.
 - **Close** — click the **✕** in the title bar.
 - **Settings (⚙)** — toggle the card-advisor panel and adjust transparency. Saved across sessions.
+
+---
+
+## Troubleshooting
+
+### "No Tauri overlay binary found"
+
+The launcher could not locate `BoberInSpireOverlay.exe`. Either run the installer (which bundles it) or build it yourself: `cd overlay-ui && npm install && npm run tauri build`, then copy `overlay-ui\src-tauri\target\release\bober-inspire-overlay.exe` next to `python_app\` as `BoberInSpireOverlay.exe`.
+
+### Tauri build fails with `tauri.conf.json has unknown property $schema / productName / app / bundle / devUrl / frontendDist`
+
+This means a **Tauri v1 CLI** is being invoked against a Tauri v2 config. The repo pins `@tauri-apps/cli` to `^2` (currently 2.10.x), but a stale local `node_modules` or a global v1 install can hijack the build.
+
+Fix:
+
+```bat
+cd overlay-ui
+rmdir /s /q node_modules
+del package-lock.json
+npm install
+npx tauri --version    REM must print 2.x.x
+npm run tauri build
+```
+
+If `npx tauri --version` still prints `1.x`, a global `tauri` is on PATH — find it with `where tauri` and remove (or `npm uninstall -g @tauri-apps/cli`), then repeat. As a belt-and-braces alternative, `build_standalone.bat` calls Tauri v2 explicitly via `npx -p @tauri-apps/cli@^2 tauri build`.
+
+### Tauri build fails with `error: linker 'link.exe' not found` or `cargo: command not found`
+
+You need **Rust** on PATH. Install from <https://rustup.rs>, then close and reopen your terminal so PATH refreshes.

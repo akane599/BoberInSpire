@@ -39,10 +39,11 @@ if errorlevel 1 (
     echo npm install failed.
     exit /b 1
 )
-call npm run tauri build
+REM Force Tauri CLI v2 explicitly so a stale global "tauri" v1 on PATH cannot hijack the build.
+call npx --yes -p @tauri-apps/cli@^2 tauri build
 if errorlevel 1 (
     popd
-    echo Tauri build failed.
+    echo Tauri build failed (need Rust + Cargo on PATH; install from https://rustup.rs).
     exit /b 1
 )
 popd
